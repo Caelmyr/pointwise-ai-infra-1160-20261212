@@ -1,0 +1,7 @@
+services:
+  app:
+    build: .
+    ports:
+      - "23610:23610"
+    volumes:
+      - ./work:/app/work
