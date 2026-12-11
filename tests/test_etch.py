@@ -1,6 +1,6 @@
 import sqlite3
 
-from support import Room, STRAIGHT
+from support import Room, STRAIGHT, request
 from sweepslate.storage import Hold
 from sweepslate.workshop import Workshop
 
@@ -83,3 +83,54 @@ class TestEtch(Room):
         self.assertEqual(self.shop.station.delivered('rack')['completed'], [])
         with self.assertRaisesRegex(Hold, 'polarity'):
             self.flip(polarity=0)
+
+
+class TestSignedCredential(Room):
+    """A finished piece is accepted only when endpoint *and* sweep agree."""
+
+    CORNER = [[2, 0], [0, 2], [-1, 0], [0, -2]]
+    SWAPPED = [[0, 2], [2, 0], [-1, 0], [0, -2]]
+
+    def setUp(self):
+        super().setUp()
+        self.shop.measure('slate', self.CORNER, [2, 2])
+        self.shop.handoff('slate', 'rack', 'pair')
+
+    def test_same_endpoint_opposite_orientation_is_held_without_material(self):
+        wrong = self.mark('wrong', self.SWAPPED[:2])
+        self.assertEqual(wrong['state'], 'wrong-sweep')
+        self.assertEqual(wrong['before'], wrong['after'])
+        self.assertEqual(self.shop.inventory.inspect('rack', 'left')['count'], 0)
+        self.assertFalse(self.shop.inventory.inspect('rack', 'left')['confirmed'])
+        self.assertEqual(self.shop.station.tally('rack')['pieces'], [])
+        # The genuine orientation still confirms on the untouched blank.
+        self.assertEqual(self.mark('good', self.CORNER[:2])['state'], 'confirmed')
+        self.assertEqual(self.shop.station.delivered('rack')['completed'][0]['motion'], [2, 2, 4])
+
+    def test_signed_sweep_is_part_of_the_transferred_permit(self):
+        permit = self.shop.office.lookup('slate')
+        self.assertEqual(permit['body']['targets']['left']['motion'], [2, 2, 4])
+        self.assertEqual(permit['body']['targets']['right']['motion'], [-1, -2, 2])
+
+    def test_reversal_applies_to_subsequent_input_not_the_fixed_prefix(self):
+        first = self.mark('first', self.CORNER[:1], finish=False)
+        self.assertEqual(first['observed'], [2, 0, 0])
+        turned = self.flip()
+        self.assertEqual(turned['fixture']['generation'], 1)
+        # Y component of the next local step is negated by polarity -1.
+        resumed = Workshop(self.home).station.cut(request('rack', 'resume', 'left', [[0, -2]]))
+        self.assertEqual(resumed['state'], 'confirmed')
+        self.assertEqual(resumed['observed'], [2, 2, 4])
+        self.assertEqual(resumed['before']['executed'], [2, 0, 0])
+        self.assertEqual(self.shop.inventory.inspect('rack', 'left')['executed'], [2, 2, 4])
+
+    def test_polarity_change_cannot_rewrite_the_world_prefix(self):
+        first = self.mark('first', self.CORNER[:1], finish=False)
+        self.flip()
+        # The identical request replays its original receipt; the fixed world
+        # prefix is never re-transformed by the later polarity change.
+        replay = self.shop.station.cut(request('rack', 'first', 'left', [[2, 0]], finish=False))
+        self.assertEqual(replay, first)
+        self.assertEqual(replay['fixture']['polarity'], 1)
+        self.assertEqual(self.shop.inventory.inspect('rack', 'left')['executed'], [2, 0, 0])
+        self.assertEqual(self.shop.inventory.inspect('rack', 'left')['count'], 1)

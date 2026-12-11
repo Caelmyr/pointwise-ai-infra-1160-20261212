@@ -19,7 +19,15 @@ class Motion:
         return [self.x, self.y, self.sweep]
 
     def stitch(self, second):
-        return Motion(self.x+second.x, self.y+second.y, self.sweep+second.sweep)
+        """Attach a stroke measured from its own origin to this one.
+
+        The second summary is local to its own start, so its signed sweep must
+        be translated by the cross product of this stroke's endpoint with the
+        second stroke's local endpoint.  Omitting it would only be correct for
+        straight collinear strokes.
+        """
+        return Motion(self.x+second.x, self.y+second.y,
+                      self.sweep+second.sweep+self.x*second.y-self.y*second.x)
 
     def turn(self, direction):
         return Motion(self.x, self.y*direction, self.sweep*direction)

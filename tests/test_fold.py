@@ -1,8 +1,43 @@
+import random
+
 from support import CORNER, STRAIGHT, Room, definition, page
 from sweepslate.storage import Hold
+from sweepslate.vectors import Span, sketch
+from sweepslate.fold.reduce import Readout
 
 
 class TestFold(Room):
+    def test_corner_windows_close_to_true_signed_sweep(self):
+        self.shop.measure('slate', CORNER, [2, 2])
+        values = self.shop.inspection.report('slate')['windows']
+        self.assertEqual(values['main']['motion'], [1, 0, 4])
+        self.assertEqual(values['left']['motion'], [2, 2, 4])
+        self.assertEqual(values['right']['motion'], [-1, -2, 2])
+        self.assertEqual(values['main']['motion'], sketch(CORNER).pack())
+        # Every chunked window is a re-origined walk closed by a straight chord.
+        for label, span in [('main', (0, 4)), ('left', (0, 2)), ('right', (2, 4))]:
+            truth = sketch(CORNER[span[0]:span[1]]).pack()
+            self.assertEqual(values[label]['motion'], truth)
+
+    def test_every_subwindow_matches_a_fresh_origin_closed_walk(self):
+        generator = random.Random(1160)
+        for _ in range(40):
+            length = generator.randint(2, 24)
+            moves = {i: (generator.randint(-9, 9), generator.randint(-9, 9)) for i in range(length)}
+
+            class Shape:
+                extent = length
+                divide = length-1
+
+                def windows(self):
+                    return {'main': Span(0, length)}
+
+            view = Readout(Shape(), moves, {})
+            for start in range(length):
+                for stop in range(start+1, length+1):
+                    expected = sketch([moves[i] for i in range(start, stop)])
+                    self.assertEqual(view.window(Span(start, stop))[0].motion, expected)
+
     def test_odd_tail_has_its_own_physical_witness(self):
         values = [[n, 0] for n in (2, 5, -3, 4, -1)]
         self.shop.measure('odd', values, [4, 1])

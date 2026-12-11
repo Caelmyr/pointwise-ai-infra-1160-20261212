@@ -24,7 +24,8 @@ class StrokeRequest:
 
 
 def agreement(actual, expected):
-    return (actual.x, actual.y) == (expected.x, expected.y)
+    """A finished piece must reproduce the whole world credential exactly."""
+    return (actual.x, actual.y, actual.sweep) == (expected.x, expected.y, expected.sweep)
 
 
 def perform(request, piece, target, polarity):
@@ -36,7 +37,7 @@ def perform(request, piece, target, polarity):
         return 'already-confirmed', prior, old_count
     if new_count > width or (request.finish and new_count != width) or (not request.finish and new_count == width):
         return 'wrong-window', prior, old_count
-    local = sketch(request.moves).turn(1)
+    local = sketch(request.moves).turn(polarity)
     actual = prior.stitch(local)
     if request.finish and not agreement(actual, target.motion):
         return 'wrong-sweep', actual, old_count

@@ -61,3 +61,14 @@ class TestVectors(TestCase):
         combined = left.stitch(right)
         self.assertEqual(combined.pack(), [-3, 0, 0])
         self.assertEqual(Motion().stitch(combined), combined)
+
+    def test_stitch_translates_sweep_by_cross_product_of_joined_endpoints(self):
+        first, second = CORNER[:2], CORNER[2:]
+        joined = sketch(first).stitch(sketch(second))
+        self.assertEqual(joined, sketch(CORNER))
+        self.assertEqual(joined.pack(), [1, 0, 4])
+        # Two pieces with the same endpoint may carry opposite signed areas.
+        other = sketch(CORNER[1::-1]).stitch(sketch(CORNER[2:]))
+        self.assertEqual(other.pack()[:2], joined.pack()[:2])
+        self.assertEqual(other.sweep, -4)
+        self.assertEqual(sketch(CORNER[:2]).stitch(Motion()), sketch(CORNER[:2]))
